@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Roll - Scatta e invia agli amici</title>
+  <style>
+    :root {
+      --bg: #0d0d10;
+      --surface: #18181f;
+      --surface-light: #24242e;
+      --accent: #ffcc00;
+      --accent-dark: #e6b800;
+      --text: #ffffff;
+      --text-muted: #9a9aa6;
+      --danger: #ff4757;
+      --chat-blue: #3b82f6;
+      --snap-red: #ff3b5c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: #000; color: var(--text); display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; }
+
+    .app-shell {
+      width: 100vw;
+      max-width: 430px;
+      height: 100vh;
+      max-height: 880px;
+      background: var(--bg);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 40px rgba(255, 204, 0, 0.12);
+    }
+
+    @media (min-width: 450px) {
+      .app-shell { border-radius: 36px; border: 2px solid #262630; height: 92vh; }
+    }
+
+    /* Header */
+    .top-bar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 30;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 16px 20px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.75), transparent);
+      pointer-events: none;
+    }
+    .top-bar > * { pointer-events: auto; }
+    .brand { font-weight: 900; font-size: 1.4rem; letter-spacing: -0.5px; color: var(--accent); text-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+    .icon-btn {
+      background: rgba(24, 24, 31, 0.75); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.12); color: #fff;
+      width: 40px; height: 40px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; cursor: pointer; transition: transform 0.15s;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+
+    /* Views */
+    .view { display: none; flex: 1; flex-direction: column; height: 100%; position: relative; }
+    .view.active { display: flex; }
+
+    /* CAMERA VIEW */
+    .camera-container { flex: 1; position: relative; background: #111; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    video#webcam, img#fallbackCam { width: 100%; height: 100%; object-fit: cover; transition: filter 0.25s; }
+    .filter-overlay { position: absolute; inset: 0; pointer-events: none; display: flex; align-items: center; justify-content: center; font-size: 5rem; }
+
+    .filter-vintage { filter: sepia(0.45) contrast(1.15) brightness(0.95) saturate(1.3); }
+    .filter-thermal { filter: invert(0.9) hue-rotate(180deg) saturate(3) contrast(1.4); }
+    .filter-neon { filter: hue-rotate(270deg) saturate(2.5) contrast(1.3); }
+    .filter-comic { filter: grayscale(1) contrast(3.2) brightness(1.1); }
+    .filter-bw { filter: grayscale(1) contrast(1.3); }
+
+    .camera-controls {
+      position: absolute; bottom: 85px; left: 0; right: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; gap: 16px;
+    }
+
+    .filters-carousel {
+      display: flex; gap: 10px; overflow-x: auto; max-width: 100%; padding: 4px 20px;
+      scrollbar-width: none;
+    }
+    .filters-carousel::-webkit-scrollbar { display: none; }
+    .filter-pill {
+      background: rgba(20, 20, 26, 0.8); border: 1.5px solid rgba(255,255,255,0.2);
+      color: #fff; padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 600;
+      white-space: nowrap; cursor: pointer; transition: 0.2s;
+    }
+    .filter-pill.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    .shutter-row { display: flex; align-items: center; justify-content: center; gap: 28px; }
+    .shutter-btn {
+      width: 76px; height: 76px; border-radius: 50%;
+      border: 5px solid #fff; background: rgba(255, 255, 255, 0.2);
+      cursor: pointer; transition: transform 0.15s, background 0.15s;
+      position: relative;
+    }
+    .shutter-btn:active { transform: scale(0.9); background: var(--accent); border-color: var(--accent); }
+    .upload-label {
+      width: 44px; height: 44px; border-radius: 50%; background: rgba(24,24,31,0.8);
+      border: 1px solid rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 1.2rem;
+    }
+
+    /* EDITOR VIEW */
+    .editor-canvas-wrap { flex: 1; position: relative; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    canvas#photoCanvas { max-width: 100%; max-height: 100%; touch-action: none; }
+    .editor-tools {
+      position: absolute; top: 70px; right: 16px; display: flex; flex-direction: column; gap: 12px; z-index: 25;
+    }
+    .color-picker-row {
+      position: absolute; top: 70px; left: 16px; display: none; flex-direction: column; gap: 8px; z-index: 25;
+      background: rgba(0,0,0,0.6); padding: 8px; border-radius: 20px;
+    }
+    .color-picker-row.show { display: flex; }
+    .color-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; }
+
+    .text-input-overlay {
+      position: absolute; top: 45%; left: 0; right: 0; transform: translateY(-50%);
+      background: rgba(0,0,0,0.65); border: none; color: #fff; font-size: 1.4rem;
+      font-weight: 700; text-align: center; padding: 12px; outline: none; display: none; z-index: 30;
+    }
+
+    .editor-bottom {
+      padding: 16px 20px; background: var(--surface); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .timer-select {
+      background: var(--surface-light); color: #fff; border: 1px solid #333; padding: 10px 12px; border-radius: 12px; font-weight: 600;
+    }
+    .send-primary-btn {
+      flex: 1; background: var(--accent); color: #000; border: none; padding: 12px 20px;
+      border-radius: 24px; font-weight: 800; font-size: 1rem; cursor: pointer;
+    }
+
+    /* FRIENDS / CHAT LIST VIEW */
+    .friends-header { padding: 68px 20px 14px; background: var(--surface); border-bottom: 1px solid #222; }
+    .friends-header h2 { font-size: 1.4rem; font-weight: 800; }
+    .friends-list { flex: 1; overflow-y: auto; padding: 10px 16px 90px; }
+    .friend-card {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 12px; border-radius: 16px; background: var(--surface);
+      margin-bottom: 10px; cursor: pointer; transition: background 0.15s;
+    }
+    .friend-card:active { background: var(--surface-light); }
+    .friend-info { display: flex; align-items: center; gap: 12px; }
+    .avatar {
+      width: 48px; height: 48px; border-radius: 50%; background: var(--surface-light);
+      display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+    }
+    .friend-name { font-weight: 700; font-size: 1rem; }
+    .friend-status { font-size: 0.8rem; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+    .status-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .status-snap { background: var(--snap-red); }
+    .status-chat { background: var(--chat-blue); }
+    .status-opened { border: 1.5px solid var(--text-muted); background: transparent; }
+    .streak-badge { background: rgba(255, 140, 0, 0.15); color: #ff9f1a; padding: 4px 10px; border-radius: 12px; font-size: 0.8rem; font-weight: 700; }
+
+    /* 1-ON-1 CHAT VIEW */
+    .chat-top {
+      padding: 14px 16px; background: var(--surface); border-bottom: 1px solid #252530;
+      display: flex; align-items: center; justify-content: space-between; z-index: 35;
+    }
+    .chat-messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .msg-row { display: flex; flex-direction: column; max-width: 80%; }
+    .msg-row.me { align-self: flex-end; align-items: flex-end; }
+    .msg-row.them { align-self: flex-start; align-items: flex-start; }
+    .msg-sender { font-size: 0.7rem; font-weight: 700; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .msg-row.me .msg-sender { color: var(--snap-red); }
+    .msg-row.them .msg-sender { color: var(--chat-blue); }
+    .msg-bubble {
+      padding: 10px 14px; border-radius: 16px; font-size: 0.95rem; line-height: 1.35;
+      background: var(--surface-light); border-left: 3px solid var(--chat-blue);
+    }
+    .msg-row.me .msg-bubble { border-left: none; border-right: 3px solid var(--snap-red); background: #22222b; }
+
+    .snap-pill {
+      display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px;
+      background: rgba(255, 59, 92, 0.15); border: 1px solid var(--snap-red);
+      color: #fff; font-weight: 700; font-size: 0.9rem; cursor: pointer;
+    }
+    .snap-pill.viewed { background: var(--surface); border-color: #333; color: var(--text-muted); cursor: default; }
+
+    .audio-pill {
+      display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px;
+      background: rgba(59, 130, 246, 0.18); border: 1px solid var(--chat-blue); cursor: pointer;
+    }
+
+    .chat-input-bar {
+      padding: 12px 14px; background: var(--surface); border-top: 1px solid #252530;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .chat-input-bar input {
+      flex: 1; background: var(--surface-light); border: none; color: #fff;
+      padding: 11px 16px; border-radius: 22px; outline: none; font-size: 0.95rem;
+    }
+    .mic-btn.recording { background: var(--danger); animation: pulse 1s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+
+    /* RECIPIENT MODAL & SNAP VIEWER OVERLAY */
+    .overlay-modal {
+      position: absolute; inset: 0; background: var(--bg); z-index: 50;
+      display: none; flex-direction: column;
+    }
+    .overlay-modal.active { display: flex; }
+
+    .snap-viewer {
+      position: absolute; inset: 0; background: #000; z-index: 60;
+      display: none; flex-direction: column; justify-content: center; align-items: center;
+    }
+    .snap-viewer.active { display: flex; }
+    .snap-viewer img { width: 100%; height: 100%; object-fit: contain; }
+    .snap-timer-badge {
+      position: absolute; top: 20px; right: 20px; width: 42px; height: 42px;
+      border-radius: 50%; background: rgba(0,0,0,0.7); border: 2px solid var(--accent);
+      display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.1rem;
+    }
+
+    /* BOTTOM NAV */
+    .bottom-nav {
+      position: absolute; bottom: 0; left: 0; right: 0; height: 70px;
+      background: rgba(18, 18, 24, 0.92); backdrop-filter: blur(12px);
+      border-top: 1px solid rgba(255,255,255,0.08);
+      display: flex; justify-content: space-around; align-items: center; z-index: 30;
+    }
+    .nav-item {
+      background: none; border: none; color: var(--text-muted);
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      font-size: 0.75rem; font-weight: 700; cursor: pointer;
+    }
+    .nav-item.active { color: var(--accent); }
+    .nav-icon { font-size: 1.35rem; }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+  <!-- TOP HEADER -->
+  <div class="top-bar" id="mainTopBar">
+    <div class="brand">Roll</div>
+    <button class="icon-btn" onclick="openAddFriend()" title="Aggiungi amico">➕</button>
+  </div>
+
+  <!-- 1. CAMERA VIEW -->
+  <div class="view active" id="viewCamera">
+    <div class="camera-container">
+      <video id="webcam" autoplay playsinline muted></video>
+      <img id="fallbackCam" src="https://unsplash.com" style="display:none;" alt="Anteprima" />
+      <div class="filter-overlay" id="filterOverlay"></div>
+    </div>
+
+    <div class="camera-controls">
+      <div class="filters-carousel" id="filtersCarousel">
+        <button class="filter-pill active" data-filter="none" data-emoji="">Normale</button>
+        <button class="filter-pill" data-filter="filter-vintage" data-emoji="🎞️">35mm</button>
+        <button class="filter-pill" data-filter="none" data-emoji="🕶️">Thug Life</button>
+        <button class="filter-pill" data-filter="filter-thermal" data-emoji="">Termico</button>
+        <button class="filter-pill" data-filter="filter-neon" data-emoji="⚡">Neon</button>
+        <button class="filter-pill" data-filter="none" data-emoji="👑">King</button>
+        <button class="filter-pill" data-filter="filter-comic" data-emoji="💥">Fumetto</button>
+      </div>
+
+      <div class="shutter-row">
+        <label class="upload-label" title="Carica dalla galleria">
+          🖼️
+          <input type="file" accept="image/*" id="galleryInput" style="display:none;" />
+        </label>
+        <button class="shutter-btn" id="shutterBtn" title="Scatta Roll"></button>
+        <button class="icon-btn" onclick="switchView('viewFriends')" title="Vai alle chat">💬</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. PHOTO EDITOR VIEW -->
+  <div class="view" id="viewEditor">
+    <div class="top-bar">
+      <button class="icon-btn" onclick="cancelEdit()">✕</button>
+      <div class="brand" style="font-size:1.1rem;">Modifica Roll</div>
+      <div style="width:40px;"></div>
+    </div>
+
+    <div class="editor-tools">
+      <button class="icon-btn" id="toggleDrawBtn" title="Disegna">✏️</button>
+      <button class="icon-btn" id="toggleTextBtn" title="Aggiungi testo">Tt</button>
+      <button class="icon-btn" id="undoDrawBtn" title="Pulisci">↩️</button>
+    </div>
+
+    <div class="color-picker-row" id="colorPicker">
+      <div class="color-dot" style="background:#ffcc00;" data-color="#ffcc00"></div>
+      <div class="color-dot" style="background:#ff3b5c;" data-color="#ff3b5c"></div>
+      <div class="color-dot" style="background:#3b82f6;" data-color="#3b82f6"></div>
+      <div class="color-dot" style="background:#10b981;" data-color="#10b981"></div>
+      <div class="color-dot" style="background:#ffffff;" data-color="#ffffff"></div>
+    </div>
+
+    <input type="text" class="text-input-overlay" id="snapTextInput" placeholder="Scrivi qualcosa..." maxlength="40" />
+
+    <div class="editor-canvas-wrap">
+      <canvas id="photoCanvas"></canvas>
+    </div>
+
+    <div class="editor-bottom">
+      <select class="timer-select" id="snapTimer">
+        <option value="3">⏱️ 3s</option>
+        <option value="5" selected>⏱️ 5s</option>
+        <option value="10">⏱️ 10s</option>
+      </select>
+      <button class="send-primary-btn" onclick="openRecipientSelector()">Invia a ➤</button>
+    </div>
+  </div>
+
+  <!-- 3. FRIENDS & CHAT LIST VIEW -->
+  <div class="view" id="viewFriends">
+    <div class="friends-header">
+      <h2>Amici & Chat</h2>
+    </div>
+    <div class="friends-list" id="friendsList"></div>
+  </div>
+
+  <!-- 4. 1-ON-1 CHAT VIEW -->
+  <div class="view" id="viewChat">
+    <div class="chat-top">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button class="icon-btn" onclick="closeChat()">←</button>
+        <div>
+          <div id="chatFriendName" style="font-weight:800; font-size:1.05rem;">Amico</div>
+          <div id="chatFriendStreak" style="font-size:0.75rem; color:#ff9f1a;">🔥 5 giorni di streak</div>
+        </div>
+      </div>
+      <button class="icon-btn" onclick="quickSnapToFriend()" title="Manda foto">📸</button>
+    </div>
+
+    <div class="chat-messages" id="chatMessages"></div>
+
+    <div class="chat-input-bar">
+      <button class="icon-btn" onclick="quickSnapToFriend()">📷</button>
+      <input type="text" id="chatTextInput" placeholder="Invia un messaggio..." onkeypress="if(event.key==='Enter') sendTextMessage()" />
+      <button class="icon-btn mic-btn" id="micBtn" onclick="toggleVoiceNote()" title="Nota vocale">🎤</button>
+      <button class="icon-btn" style="background:var(--accent); color:#000;" onclick="sendTextMessage()">➤</button>
+    </div>
+  </div>
+
+  <!-- RECIPIENT SELECTION MODAL -->
+  <div class="overlay-modal" id="recipientModal">
+    <div class="chat-top">
+      <button class="icon-btn" onclick="closeRecipientSelector()">←</button>
+      <div style="font-weight:800;">Invia Roll a...</div>
+      <div style="width:40px;"></div>
+    </div>
+    <div class="friends-list" id="recipientList" style="padding-top:16px;"></div>
+    <div class="editor-bottom">
+      <button class="send-primary-btn" onclick="confirmSendSnap()">Spedisci ora 🚀</button>
+    </div>
+  </div>
+
+  <!-- EPHEMERAL SNAP VIEWER -->
+  <div class="snap-viewer" id="snapViewer" onclick="closeSnapViewer()">
+    <div class="snap-timer-badge" id="viewerCountdown">5</div>
+    <img id="viewerImage" src="" alt="Roll" />
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+  <div class="bottom-nav" id="bottomNav">
+    <button class="nav-item" id="navChat" onclick="switchView('viewFriends')">
+      <span class="nav-icon">💬</span>
+      <span>Chat</span>
+    </button>
+    <button class="nav-item active" id="navCam" onclick="switchView('viewCamera')">
+      <span class="nav-icon">📸</span>
+      <span>Fotocamera</span>
+    </button>
+  </div>
+</div>
+
+<script>
+  // Stato iniziale con dati di esempio salvati in localStorage
+  const defaultFriends = [
+    {
+      id: 'f1', name: 'Giulia', avatar: '👩🏻‍🎨', streak: 14,
+      messages: [
+        { from: 'them', type: 'text', text: 'Ehi! Dove ci vediamo stasera?' },
+        { from: 'me', type: 'text', text: 'Alle 21 in centro, ti mando un Roll appena esco!' },
+        {
+          from: 'them', type: 'snap', viewed: false, duration: 5,
+          image: 'https://unsplash.com'
+        }
+      ]
+    },
+    {
+      id: 'f2', name: 'Marco', avatar: '🧔🏻‍♂️', streak: 7,
+      messages: [
+        { from: 'them', type: 'audio', duration: '0:04' },
+        { from: 'me', type: 'text', text: 'Ahahah assurdo!' }
+      ]
+    },
+    {
+      id: 'f3', name: 'Sara', avatar: '👩🏼‍💻', streak: 22,
+      messages: [
+        { from: 'them', type: 'text', text: 'Hai visto il nuovo filtro termico? 😂' }
+      ]
+    }
+  ];
+
+  let friends = JSON.parse(localStorage.getItem('roll_friends_v1')) || defaultFriends;
+  let activeChatFriendId = null;
+  let selectedRecipients = new Set();
+  let currentFilterClass = 'none';
+  let currentFilterEmoji = '';
+  let isDrawing = false;
+  let drawEnabled = false;
+  let currentColor = '#ffcc00';
+  let baseImage = null;
+  let isRecording = false;
+  let viewerInterval = null;
+
+  function saveState() {
+    localStorage.setItem('roll_friends_v1', JSON.stringify(friends));
+  }
+
+  // Avvio Webcam reale (con fallback se negata o su desktop senza cam)
+  const video = document.getElementById('webcam');
+  const fallbackCam = document.getElementById('fallbackCam');
+  if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+      .then(stream => { video.srcObject = stream; })
+      .catch(() => { video.style.display = 'none'; fallbackCam.style.display = 'block'; });
+  } else {
+    video.style.display = 'none';
+    fallbackCam.style.display = 'block';
+  }
+
+  // Gestione Filtri Fotocamera
+  document.querySelectorAll('.filter-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-pill').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilterClass = btn.dataset.filter;
+      currentFilterEmoji = btn.dataset.emoji;
+      video.className = currentFilterClass !== 'none' ? currentFilterClass : '';
+      fallbackCam.className = currentFilterClass !== 'none' ? currentFilterClass : '';
+      document.getElementById('filterOverlay').textContent = currentFilterEmoji;
+    });
+  });
+
+  // Navigazione
+  function switchView(viewId) {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.getElementById(viewId).classList.add('active');
+
+    const showNav = (viewId === 'viewCamera' || viewId === 'viewFriends');
+    document.getElementById('bottomNav').style.display = showNav ? 'flex' : 'none';
+    document.getElementById('mainTopBar').style.display = showNav ? 'flex' : 'none';
+
+    document.getElementById('navCam').classList.toggle('active', viewId === 'viewCamera');
+    document.getElementById('navChat').classList.toggle('active', viewId === 'viewFriends');
+
+    if (viewId === 'viewFriends') renderFriendsList();
+  }
+
+  // Scatto Foto e Caricamento su Canvas
+  const canvas = document.getElementById('photoCanvas');
+  const ctx = canvas.getContext('2d');
+
+  document.getElementById('shutterBtn').addEventListener('click', () => {
+    const source = video.style.display !== 'none' && video.videoWidth > 0 ? video : fallbackCam;
+    const w = source.videoWidth || source.naturalWidth || 600;
+    const h = source.videoHeight || source.naturalHeight || 800;
+    loadOntoEditor(source, w, h);
+  });
+
+  document.getElementById('galleryInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => loadOntoEditor(img, img.width, img.height);
+    img.src = URL.createObjectURL(file);
+  });
+
+  function loadOntoEditor(source, w, h) {
+    canvas.width = 540;
+    canvas.height = Math.round((h / w) * 540) || 720;
+
+    // Applica filtro sul canvas
+    ctx.save();
+    if (currentFilterClass === 'filter-vintage') ctx.filter = 'sepia(0.45) contrast(1.15) saturate(1.3)';
+    if (currentFilterClass === 'filter-thermal') ctx.filter = 'invert(0.9) hue-rotate(180deg) saturate(3)';
+    if (currentFilterClass === 'filter-neon') ctx.filter = 'hue-rotate(270deg) saturate(2.5)';
+    if (currentFilterClass === 'filter-comic') ctx.filter = 'grayscale(1) contrast(3.2)';
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    ctx.restore();
+
+    if (currentFilterEmoji) {
+      ctx.font = '90px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(currentFilterEmoji, canvas.width / 2, canvas.height / 2);
+    }
+
+    baseImage = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    document.getElementById('snapTextInput').value = '';
+    document.getElementById('snapTextInput').style.display = 'none';
+    switchView('viewEditor');
+  }
+
+  function cancelEdit() {
+    drawEnabled = false;
+    document.getElementById('colorPicker').classList.remove('show');
+    switchView('viewCamera');
+  }
+
+  // Disegno a mano libera
+  document.getElementById('toggleDrawBtn').addEventListener('click', () => {
+    drawEnabled = !drawEnabled;
+    document.getElementById('colorPicker').classList.toggle('show', drawEnabled);
+  });
+
+  document.querySelectorAll('.color-dot').forEach(dot => {
+    dot.addEventListener('click', () => { currentColor = dot.dataset.color; });
+  });
+
+  document.getElementById('undoDrawBtn').addEventListener('click', () => {
+    if (baseImage) ctx.putImageData(baseImage, 0, 0);
+  });
+
+  function getCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    return {
+      x: (clientX - rect.left) * (canvas.width / rect.width),
+      y: (clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!drawEnabled) return;
+    isDrawing = true;
+    const { x, y } = getCoords(e);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!isDrawing || !drawEnabled) return;
+    const { x, y } = getCoords(e);
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = currentColor;
+    ctx.lineTo(x, y);
+    ctx.stroke();
+  });
+
+  window.addEventListener('pointerup', () => { isDrawing = false; });
+
+  // Testo sulla foto
+  const textOverlay = document.getElementById('snapTextInput');
+  document.getElementById('toggleTextBtn').addEventListener('click', () => {
+    const isVisible = textOverlay.style.display === 'block';
+    textOverlay.style.display = isVisible ? 'none' : 'block';
+    if (!isVisible) textOverlay.focus();
+  });
+
+  function bakeFinalImage() {
+    const txt = textOverlay.value.trim();
+    if (txt) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(0, canvas.height * 0.43, canvas.width, 54);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(txt, canvas.width / 2, canvas.height * 0.43 + 36);
+    }
+    return canvas.toDataURL('image/jpeg', 0.82);
+  }
+
+  // Selezione destinatari e invio
+  function openRecipientSelector() {
+    selectedRecipients.clear();
+    if (activeChatFriendId) selectedRecipients.add(activeChatFriendId);
+
+    const list = document.getElementById('recipientList');
+    list.innerHTML = friends.map(f => `
+      <div class="friend-card" onclick="toggleRecipient('${f.id}', this)" style="border: 1.5px solid ${selectedRecipients.has(f.id) ? 'var(--accent)' : 'transparent'};">
+        <div class="friend-info">
+          <div class="avatar">${f.avatar}</div>
+          <div class="friend-name">${f.name}</div>
+        </div>
+        <div style="font-size:1.2rem;">${selectedRecipients.has(f.id) ? '✅' : '⭕'}</div>
+      </div>
+    `).join('');
+    document.getElementById('recipientModal').classList.add('active');
+  }
+
+  function closeRecipientSelector() {
+    document.getElementById('recipientModal').classList.remove('active');
+  }
+
+  function toggleRecipient(id, el) {
+    if (selectedRecipients.has(id)) {
+      selectedRecipients.delete(id);
+      el.style.borderColor = 'transparent';
+      el.lastElementChild.textContent = '⭕';
+    } else {
+      selectedRecipients.add(id);
+      el.style.borderColor = 'var(--accent)';
+      el.lastElementChild.textContent = '✅';
+    }
+  }
+
+  function confirmSendSnap() {
+    if (selectedRecipients.size === 0) {
+      alert('Seleziona almeno un amico!');
+      return;
+    }
+    const finalDataUrl = bakeFinalImage();
+    const duration = parseInt(document.getElementById('snapTimer').value, 10);
+
+    selectedRecipients.forEach(fid => {
+      const friend = friends.find(f => f.id === fid);
+      if (friend) {
+        friend.messages.push({
+          from: 'me', type: 'snap', viewed: false, duration, image: finalDataUrl
+        });
+        friend.streak += 1;
+      }
+    });
+
+    saveState();
+    closeRecipientSelector();
+    if (activeChatFriendId) {
+      openChat(activeChatFriendId);
+    } else {
+      switchView('viewFriends');
+    }
+  }
+
+  // Lista Amici
+  function renderFriendsList() {
+    const container = document.getElementById('friendsList');
+    container.innerHTML = friends.map(f => {
+      const lastMsg = f.messages[f.messages.length - 1];
+      let statusHtml = '<span class="status-dot status-opened"></span> Tocca per chattare';
+      if (lastMsg) {
+        if (lastMsg.type === 'snap' && !lastMsg.viewed && lastMsg.from === 'them') {
+          statusHtml = '<span class="status-dot status-snap"></span> <strong style="color:#ff3b5c;">Nuovo Roll • Tocca per aprire</strong>';
+        } else if (lastMsg.type === 'snap' && lastMsg.viewed) {
+          statusHtml = '<span class="status-dot status-opened"></span> Roll visualizzato';
+        } else if (lastMsg.type === 'audio') {
+          statusHtml = '<span class="status-dot status-chat"></span> Nota vocale';
+        } else if (lastMsg.type === 'text') {
+          statusHtml = `<span class="status-dot status-chat"></span> ${lastMsg.text.slice(0, 28)}...`;
+        }
+      }
+
+      return `
+        <div class="friend-card" onclick="openChat('${f.id}')">
+          <div class="friend-info">
+            <div class="avatar">${f.avatar}</div>
+            <div>
+              <div class="friend-name">${f.name}</div>
+              <div class="friend-status">${statusHtml}</div>
+            </div>
+          </div>
+          <div class="streak-badge">🔥 ${f.streak}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openAddFriend() {
+    const name = prompt('Inserisci il nome del tuo amico:');
+    if (!name || !name.trim()) return;
+    const avatars = ['😎', '🤠', '🦊', '🐼', '🚀', '🎧'];
+    friends.unshift({
+      id: 'f' + Date.now(),
+      name: name.trim(),
+      avatar: avatars[Math.floor(Math.random() * avatars.length)],
+      streak: 1,
+      messages: [{ from: 'them', type: 'text', text: 'Ciao! Mandami un Roll 📸' }]
+    });
+    saveState();
+    renderFriendsList();
+  }
+
+  // Chat 1-a-1
+  function openChat(friendId) {
+    activeChatFriendId = friendId;
+    const friend = friends.find(f => f.id === friendId);
+    document.getElementById('chatFriendName').textContent = `${friend.avatar} ${friend.name}`;
+    document.getElementById('chatFriendStreak').textContent = `🔥 ${friend.streak} giorni di streak`;
+    renderChatMessages(friend);
+    switchView('viewChat');
+  }
+
+  function closeChat() {
+    activeChatFriendId = null;
+    switchView('viewFriends');
+  }
+
+  function quickSnapToFriend() {
+    switchView('viewCamera');
+  }
+
+  function renderChatMessages(friend) {
+    const box = document.getElementById('chatMessages');
+    box.innerHTML = friend.messages.map((m, idx) => {
+      const isMe = m.from === 'me';
+      const senderLabel = isMe ? 'TU' : friend.name.toUpperCase();
+
+      if (m.type === 'text') {
+        return `
+          <div class="msg-row ${isMe ? 'me' : 'them'}">
+            <div class="msg-sender">${senderLabel}</div>
+            <div class="msg-bubble">${m.text}</div>
+          </div>
+        `;
+      }
+
+      if (m.type === 'audio') {
+        return `
+          <div class="msg-row ${isMe ? 'me' : 'them'}">
+            <div class="msg-sender">${senderLabel}</div>
+            <div class="audio-pill" onclick="playSimulatedAudio(this)">
+              <span>▶️</span>
+              <span>Nota vocale (${m.duration})</span>
+            </div>
+          </div>
+        `;
+      }
+
+      if (m.type === 'snap') {
+        if (m.viewed) {
+          return `
+            <div class="msg-row ${isMe ? 'me' : 'them'}">
+              <div class="msg-sender">${senderLabel}</div>
+              <div class="snap-pill viewed">⬜ Roll visualizzato</div>
+            </div>
+          `;
+        }
+        return `
+          <div class="msg-row ${isMe ? 'me' : 'them'}">
+            <div class="msg-sender">${senderLabel}</div>
+            <div class="snap-pill" onclick="viewEphemeralSnap('${friend.id}', ${idx})">
+              🟥 ${isMe ? 'Roll inviato (Tocca per rivedere)' : 'Nuovo Roll • Tocca per aprire'}
+            </div>
+          </div>
+        `;
+      }
+    }).join('');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function sendTextMessage() {
+    const input = document.getElementById('chatTextInput');
+    const text = input.value.trim();
+    if (!text || !activeChatFriendId) return;
+
+    const friend = friends.find(f => f.id === activeChatFriendId);
+    friend.messages.push({ from: 'me', type: 'text', text });
+    input.value = '';
+    saveState();
+    renderChatMessages(friend);
+  }
+
+  // Nota vocale simulata con feedback visivo
+  function toggleVoiceNote() {
+    const micBtn = document.getElementById('micBtn');
+    if (!isRecording) {
+      isRecording = true;
+      micBtn.classList.add('recording');
+    } else {
+      isRecording = false;
+      micBtn.classList.remove('recording');
+      const friend = friends.find(f => f.id === activeChatFriendId);
+      if (friend) {
+        friend.messages.push({ from: 'me', type: 'audio', duration: '0:03' });
+        saveState();
+        renderChatMessages(friend);
+      }
+    }
+  }
+
+  function playSimulatedAudio(el) {
+    el.firstElementChild.textContent = '🔊';
+    setTimeout(() => { el.firstElementChild.textContent = '▶️'; }, 2000);
+  }
+
+  // Visualizzatore Roll a tempo (si autodistrugge dopo i secondi scelti)
+  function viewEphemeralSnap(friendId, msgIndex) {
+    const friend = friends.find(f => f.id === friendId);
+    const snap = friend.messages[msgIndex];
+    if (!snap || snap.viewed) return;
+
+    let timeLeft = snap.duration || 5;
+    document.getElementById('viewerImage').src = snap.image;
+    document.getElementById('viewerCountdown').textContent = timeLeft;
+    document.getElementById('snapViewer').classList.add('active');
+
+    snap.viewed = true;
+    saveState();
+
+    clearInterval(viewerInterval);
+    viewerInterval = setInterval(() => {
+      timeLeft -= 1;
+      document.getElementById('viewerCountdown').textContent = timeLeft;
+      if (timeLeft <= 0) {
+        closeSnapViewer();
+      }
+    }, 1000);
+  }
+
+  function closeSnapViewer() {
+    clearInterval(viewerInterval);
+    document.getElementById('snapViewer').classList.remove('active');
+    if (activeChatFriendId) {
+      const friend = friends.find(f => f.id === activeChatFriendId);
+      renderChatMessages(friend);
+    }
+  }
+</script>
+</body>
+</html>
